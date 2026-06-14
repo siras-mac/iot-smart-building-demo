@@ -1,0 +1,58 @@
+name: iot-smart-building-demo
+
+services:
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+
+  api:
+    build:
+      context: ./server
+      dockerfile: SmartBuilding.Api/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Mongo__ConnectionString: "mongodb://mongo:27017"
+      Mongo__Database: "smartbuilding"
+      Mqtt__Host: "mosquitto"
+      Mqtt__Port: "1883"
+      Mqtt__Topic: "smartbuilding/telemetry"
+      Cors__AllowedOrigins__0: "http://localhost:8086"
+      Cors__AllowedOrigins__1: "http://localhost:5175"
+    ports:
+      - "8087:8080"
+    depends_on:
+      - mongo
+      - mosquitto
+
+  simulator:
+    build:
+      context: ./simulator
+    environment:
+      MQTT_URL: "mqtt://mosquitto:1883"
+      MQTT_TOPIC: "smartbuilding/telemetry"
+      INTERVAL_MS: "2000"
+    depends_on:
+      - mosquitto
+
+  client:
+    build:
+      context: ./client
+      args:
+        VITE_API_URL: "http://localhost:8087"
+    ports:
+      - "8086:80"
+    depends_on:
+      - api
+
+volumes:
+  mongodata:
